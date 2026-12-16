@@ -112,6 +112,11 @@ st.markdown("""
     background: #193d2b;
     color: #78dca5;
 }
+.card-unknown {
+    background: #402525;
+    color: #ff9696;
+    border: 1px solid #ff5555;
+}
 .card-label {
     font-size: 11px;
 }
@@ -129,7 +134,7 @@ st.markdown(
     '<div class="hq-header" translate="no">'
     '<div class="hq-title">💀 THE GANG HQ</div>'
     '<div class="hq-subtitle">'
-    'STRATEGY • LOYALTY • POWER | V2.2'
+    'STRATEGY • LOYALTY • POWER | V2.3'
     '</div></div>',
     unsafe_allow_html=True
 )
@@ -173,7 +178,7 @@ def normalize_input(text):
         )
 
     text = re.sub(
-        r"[\s,.;:/\-–—]+",
+        r"[\s,.;:/\-–—!?]+",
         "",
         text
     )
@@ -197,23 +202,28 @@ def get_deck_code(row, deck):
 def show_cards(code):
     cards = []
 
-    for i, char in enumerate(code):
-        value = int(char)
+    for i in range(9):
 
-        if value == 0:
+        char = code[i] if i < len(code) else "?"
+
+        if char == "0":
             css = "card-zero"
             label = "Fehlt"
-        elif value == 1:
+        elif char == "1":
             css = "card-one"
             label = "Vorhanden"
-        else:
+        elif char == "2":
             css = "card-two"
             label = "Tauschbar"
+        else:
+            css = "card-unknown"
+            label = "Nicht erkannt"
+            char = "?"
 
         cards.append(
             f'<div class="game-card {css}">'
             f'<div class="card-label">Karte {i+1}</div>'
-            f'<div class="card-number">{value}</div>'
+            f'<div class="card-number">{char}</div>'
             f'<div class="card-label">{label}</div>'
             '</div>'
         )
@@ -225,6 +235,37 @@ def show_cards(code):
     )
 
     st.markdown(html, unsafe_allow_html=True)
+
+
+def show_validation(code):
+
+    if not code:
+        st.info("🎤 Bereit für neun Zahlen.")
+        return
+
+    if not re.fullmatch(r"[012]+", code):
+        st.error("❌ Nur 0, 1 und 2 sind erlaubt.")
+        return
+
+    count = len(code)
+
+    if count < 9:
+        st.error(
+            f"❌ {count}/9 – "
+            f"ES FEHLEN {9-count} ZAHLEN!"
+        )
+
+    elif count > 9:
+        st.error(
+            f"❌ {count}/9 – "
+            f"{count-9} ZAHLEN ZU VIEL!"
+        )
+
+    else:
+        st.success(
+            f"✅ 9/9 – EINGABE KORREKT\n\n"
+            f"Kartencode: {code}"
+        )
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -320,15 +361,19 @@ if "input_versions" not in st.session_state:
 if "notices" not in st.session_state:
     st.session_state.notices = {}
 
+if "deck_positions" not in st.session_state:
+    st.session_state.deck_positions = {}
+
 
 def save_changes(player, player_key, row):
+
     drafts = st.session_state.drafts[player_key]
 
-    changes = {
-        d: code
-        for d, code in drafts.items()
-        if code != get_deck_code(row, d)
-    }
+    for d in list(drafts):
+        if drafts[d] == get_deck_code(row, d):
+            drafts.pop(d, None)
+
+    changes = dict(drafts)
 
     if not changes:
         st.info("Keine Änderungen zu speichern.")
@@ -367,7 +412,10 @@ def save_changes(player, player_key, row):
                 or result.get("values") != list(map(int, code))
             ):
                 raise ValueError(
-                    result.get("message", "Speicherung nicht bestätigt")
+                    result.get(
+                        "message",
+                        "Speicherung nicht bestätigt"
+                    )
                 )
 
             success += 1
@@ -443,7 +491,11 @@ if bereich in [
         deck_key = f"deck_{player_key}"
 
         if deck_key not in st.session_state:
-            st.session_state[deck_key] = 1
+            st.session_state[deck_key] = (
+                st.session_state.deck_positions.get(
+                    player_key, 1
+                )
+            )
 
         d = st.selectbox(
             "Deck auswählen",
@@ -451,6 +503,8 @@ if bereich in [
             format_func=lambda x: f"DECK {x} / {deck_count}",
             key=deck_key
         )
+
+        st.session_state.deck_positions[player_key] = d
 
         old_code = get_deck_code(row, d)
         current_code = drafts.get(d, old_code)
@@ -464,7 +518,9 @@ if bereich in [
         input_key = f"input_{version_key}_{version}"
 
         def advance_deck(new_code=None):
+
             if new_code is not None:
+
                 if new_code == old_code:
                     drafts.pop(d, None)
                 else:
@@ -478,13 +534,551 @@ if bereich in [
 
             if d < deck_count:
                 st.session_state[deck_key] = d + 1
+
+                st.session_state.deck_positions[
+                    player_key
+                ] = d + 1
+
             else:
-                st.session_state.notices[player_key] = (
-                    "Letztes Deck erreicht. "
-                    "Bitte kontrolliere den Fortschritt "
-                    "und speichere deine Änderungen."
-                )
+                if len(checked) == deck_count:
+                    message = (
+                        f"✅ {n_sel}: "
+                        "Alle Decks kontrolliert!"
+                    )
+                else:
+                    message = (
+                        f"Letztes Deck erreicht. "
+                        f"{deck_count-len(checked)} "
+                        "Decks noch nicht kontrolliert."
+                    )
+
+                st.session_state.notices[
+                    player_key
+                ] = message
 
         def accept_input():
             raw = st.session_state.get(input_key, "")
-            code = normalize_input
+            code = normalize_input(raw)
+
+            if valid_code(code):
+                advance_deck(code)
+
+        besitz = sum(
+            1 for v in current_code if v != "0"
+        )
+
+        status = f"{besitz}/9 vorhanden"
+
+        if not is_event:
+            status += (
+                f" | 💰 {DECK_WERTE.get(d, 0)} Kugeln"
+            )
+
+        st.caption(status)
+
+        raw = st.text_input(
+            "🎤 Neun Zahlen diktieren oder eingeben",
+            value="",
+            placeholder="201 201 201",
+            key=input_key,
+            help=(
+                "Leerzeichen und Trennzeichen werden "
+                "automatisch entfernt. "
+                "Eingabe mit der Tastatur bestätigen."
+            )
+        )
+
+        code = normalize_input(raw)
+
+        # SOFORTIGE SICHTBARE KONTROLLE
+        # NACH ÜBERMITTLUNG DER TASTATUREINGABE
+
+        show_validation(code)
+
+        if raw:
+            show_cards(code)
+        else:
+            show_cards(current_code)
+
+        st.caption(
+            f"Bisheriger Bestand: {old_code}"
+        )
+
+        if d in drafts:
+            st.caption(
+                f"Vorgemerkter Bestand: {drafts[d]}"
+            )
+
+        st.button(
+            "✓ ÜBERNEHMEN & WEITER",
+            key=f"accept_{version_key}",
+            use_container_width=True,
+            disabled=not valid_code(code),
+            on_click=accept_input
+        )
+
+        st.button(
+            "⏩ UNVERÄNDERT – WEITER",
+            key=f"skip_{version_key}",
+            use_container_width=True,
+            on_click=advance_deck
+        )
+
+        st.progress(len(checked) / deck_count)
+
+        st.caption(
+            f"📋 {len(checked)}/{deck_count} "
+            f"Decks kontrolliert | "
+            f"✏️ {len(drafts)} geändert"
+        )
+
+        if len(checked) == deck_count:
+            st.success(
+                f"✅ {n_sel} vollständig kontrolliert."
+            )
+
+    # ----------------------------------------------
+    # DECK-ÜBERSICHT
+    # ----------------------------------------------
+
+    else:
+
+        st.subheader(f"📋 Decks von {n_sel}")
+
+        for d in range(1, deck_count+1):
+
+            old_code = get_deck_code(row, d)
+            current_code = drafts.get(d, old_code)
+
+            besitz = sum(
+                1 for v in current_code if v != "0"
+            )
+
+            titel = f"DECK {d} – {besitz}/9"
+
+            if d in checked:
+                titel += " ✓"
+
+            if not is_event:
+                titel += (
+                    f" | {DECK_WERTE.get(d, 0)} Kugeln"
+                )
+
+            with st.expander(titel):
+
+                show_cards(current_code)
+
+                raw = st.text_input(
+                    "Kartencode bearbeiten",
+                    value=current_code,
+                    key=f"overview_{player_key}_{d}"
+                )
+
+                code = normalize_input(raw)
+
+                show_validation(code)
+
+                if st.button(
+                    "✓ Änderung vormerken",
+                    key=f"overview_save_{player_key}_{d}",
+                    disabled=not valid_code(code),
+                    use_container_width=True
+                ):
+
+                    if code == old_code:
+                        drafts.pop(d, None)
+                    else:
+                        drafts[d] = code
+
+                    checked.add(d)
+                    st.rerun()
+
+    # ----------------------------------------------
+    # SPEICHERBEREICH
+    # ----------------------------------------------
+
+    st.divider()
+    st.subheader("💾 Speichern")
+
+    st.caption(f"{sammlung} · {n_sel}")
+
+    st.write(
+        f"Kontrolliert: {len(checked)}/{deck_count}"
+    )
+
+    st.write(
+        f"Geänderte Decks: {len(drafts)}"
+    )
+
+    if drafts:
+        with st.expander("Vorgemerkte Änderungen"):
+            for deck, code in sorted(drafts.items()):
+                st.write(
+                    f"Deck {deck}: "
+                    f"{get_deck_code(row, deck)} → {code}"
+                )
+
+    if st.button(
+        "🚀 ALLE ÄNDERUNGEN SPEICHERN",
+        key=f"save_{player_key}",
+        use_container_width=True,
+        disabled=not bool(drafts)
+    ):
+        save_changes(n_sel, player_key, row)
+
+    if not drafts:
+        st.caption(
+            "Keine geänderten Decks zu speichern."
+        )
+
+    with st.expander("Neue Kontrollrunde"):
+
+        st.caption(
+            "Setzt nur den Kontrollfortschritt zurück. "
+            "Gespeicherte Karten bleiben unverändert."
+        )
+
+        def reset_check():
+            checked.clear()
+
+            st.session_state.deck_positions[
+                player_key
+            ] = 1
+
+            st.session_state[
+                f"deck_{player_key}"
+            ] = 1
+
+        st.button(
+            "Kontrollrunde zurücksetzen",
+            key=f"reset_{player_key}",
+            disabled=bool(drafts),
+            on_click=reset_check
+        )
+
+
+# ==================================================
+# 7. ADMIN UND TAUSCHANALYSE
+# ==================================================
+
+elif bereich == "🤝 Tauschanalyse":
+
+    st.subheader("🔐 Admin-Bereich")
+
+    try:
+        ADMIN_PASSWORT = str(
+            st.secrets["ADMIN_PASSWORT"]
+        )
+    except Exception:
+        st.error(
+            "ADMIN_PASSWORT fehlt in Streamlit Secrets."
+        )
+        st.stop()
+
+    if not ADMIN_PASSWORT:
+        st.error("Das Admin-Passwort ist leer.")
+        st.stop()
+
+    pwd = st.text_input(
+        "Admin-Passwort für Tauschanalyse",
+        type="password",
+        key="admin_password"
+    )
+
+    if not hmac.compare_digest(
+        pwd.encode("utf-8"),
+        ADMIN_PASSWORT.encode("utf-8")
+    ):
+        if pwd:
+            st.error("Falsches Passwort.")
+        st.stop()
+
+    pending = sum(
+        len(items)
+        for key, items in st.session_state.drafts.items()
+        if key.startswith(collection + "_")
+    )
+
+    if pending:
+        st.warning(
+            f"{pending} Deckänderungen noch nicht "
+            "gespeichert. Die Tauschanalyse verwendet "
+            "den gespeicherten Tabellenbestand."
+        )
+
+    if is_event:
+        st.markdown(
+            "### 🎯 PRIORISIERTE TAUSCHLISTE "
+            "(Seasonal Event)"
+        )
+    else:
+        st.markdown(
+            "### 🎯 PRIORISIERTE TAUSCHLISTE "
+            "(Fortschritt vor Kugeln)"
+        )
+
+    # ==============================================
+    # URSPRÜNGLICHE TAUSCHLOGIK
+    # Hauptsammlung unverändert
+    # Event: nur Diamant, keine Kugelwerte
+    # ==============================================
+
+    gbt, bdr = [], []
+
+    for _, row in df.iterrows():
+        sp = str(row.iloc[0]).strip()
+
+        if sp.lower() in ["vorlage", ""]:
+            continue
+
+        for d in range(1, deck_count + 1):
+
+            sc = 1 + ((d - 1) * 9)
+
+            if sc + 8 < len(df.columns):
+
+                cols_deck = df.columns[sc:sc+9]
+
+                dia_dichte = sum(
+                    1 for c in cols_deck
+                    if "(d)" in str(c).lower()
+                )
+
+                if is_event:
+                    dia_dichte = 9
+
+                besitz = sum(
+                    1 for i in range(9)
+                    if safe_int(row.iloc[sc+i]) > 0
+                )
+
+                deck_wert = (
+                    0 if is_event
+                    else DECK_WERTE.get(d, 0)
+                )
+
+                if besitz == 8:
+                    f_bonus = 10000000
+                elif besitz == 7:
+                    f_bonus = 1000000
+                elif besitz == 6:
+                    f_bonus = 100000
+                else:
+                    f_bonus = besitz * 1000
+
+                score = (
+                    f_bonus
+                    + deck_wert
+                    + (dia_dichte * 10)
+                )
+
+                for i in range(9):
+
+                    cn = df.columns[sc+i]
+                    val = safe_int(row.iloc[sc+i])
+                    card_pos = i + 1
+
+                    is_diamond = (
+                        "(d)" in str(cn).lower()
+                        or (d == 15 and card_pos >= 4)
+                    )
+
+                    if is_event:
+                        is_diamond = True
+
+                    if val >= 2:
+                        gbt.append({
+                            "s": sp,
+                            "k": cn,
+                            "col_idx": sc+i,
+                            "is_dia": is_diamond
+                        })
+
+                    elif val == 0:
+                        bdr.append({
+                            "s": sp,
+                            "k": cn,
+                            "f": besitz,
+                            "dichte": dia_dichte,
+                            "wert": deck_wert,
+                            "deck_nr": d,
+                            "score": score,
+                            "col_idx": sc+i,
+                            "is_dia": is_diamond
+                        })
+
+    # ==============================================
+    # ORIGINAL GEBERAUSWAHL
+    # NICHT VERÄNDERT
+    # ==============================================
+
+    def process_trades(filter_dia):
+
+        weg_geber = set()
+
+        akt_bdr = [
+            b for b in bdr
+            if b["is_dia"] == filter_dia
+        ]
+
+        akt_bdr = sorted(
+            akt_bdr,
+            key=lambda x: x['score'],
+            reverse=True
+        )
+
+        results = []
+
+        for b in akt_bdr:
+
+            mögliche_geber = [
+                g for g in gbt
+                if g['col_idx'] == b['col_idx']
+                and g['s'] not in weg_geber
+                and g['s'] != b["s"]
+            ]
+
+            if meger := mögliche_geber:
+
+                meger.sort(
+                    key=lambda x: sum(
+                        1 for g2 in gbt
+                        if g2['s'] == x['s']
+                    )
+                )
+
+                best_g = meger[0]
+
+                results.append((best_g, b))
+
+                weg_geber.add(best_g['s'])
+
+        return results
+
+    # ==============================================
+    # TAUSCHLISTE UND KOPIERFUNKTION
+    # ==============================================
+
+    def show_trade_list(is_dia):
+
+        trades = process_trades(is_dia)
+
+        if not trades:
+            st.write("Keine Täusche verfügbar.")
+            return
+
+        copy_lines = []
+
+        for g, b in trades:
+
+            k_bel = DECK_WERTE.get(
+                b['deck_nr'], 0
+            )
+
+            if is_event:
+                suffix = f"(D{b['deck_nr']})"
+            else:
+                suffix = (
+                    f"(D{b['deck_nr']} - {k_bel} K.)"
+                )
+
+            details = (
+                f"{g['k']} von {g['s']} "
+                f"➔ {b['s']} {suffix}"
+            )
+
+            if b['f'] >= 8:
+
+                st.success(
+                    f"🔥 **PRIO 1 (8/9):** {details}"
+                )
+
+                copy_lines.append(
+                    f"🔥 PRIO 1 (8/9): {details}"
+                )
+
+            elif b['f'] == 7:
+
+                st.info(
+                    f"⭐ **PRIO 2 (7/9):** {details}"
+                )
+
+                copy_lines.append(
+                    f"⭐ PRIO 2 (7/9): {details}"
+                )
+
+            elif b['f'] == 6:
+
+                st.warning(
+                    f"📈 **PRIO 3 (6/9):** {details}"
+                )
+
+                copy_lines.append(
+                    f"📈 PRIO 3 (6/9): {details}"
+                )
+
+            else:
+
+                st.write(
+                    f"🤝 **Tausch:** {details}"
+                )
+
+                copy_lines.append(
+                    f"🤝 Tausch: {details}"
+                )
+
+        st.caption(
+            f"{len(trades)} Tauschvorschläge"
+        )
+
+        st.divider()
+
+        category = "DIAMANT" if is_dia else "GOLD"
+
+        st.markdown(
+            f"#### 📋 {category}-LISTE KOPIEREN"
+        )
+
+        st.caption(
+            "Nutze das Kopiersymbol oben rechts "
+            "im folgenden Textfeld."
+        )
+
+        st.code(
+            "\n".join(copy_lines),
+            language=None,
+            wrap_lines=True
+        )
+
+    if is_event:
+
+        st.markdown("#### 💎 DIAMANT")
+        show_trade_list(True)
+
+    else:
+
+        t1, t2 = st.tabs(
+            ["🌕 GOLD", "💎 DIAMANT"]
+        )
+
+        with t1:
+            show_trade_list(False)
+
+        with t2:
+            show_trade_list(True)
+
+
+# ==================================================
+# 8. FOOTER
+# ==================================================
+
+st.divider()
+
+st.markdown(
+    '<div translate="no" '
+    'style="text-align:center;color:#888;font-size:12px;">'
+    '💀 THE GANG HQ 2.3<br>'
+    'Unofficial Gang Management Tool'
+    '</div>',
+    unsafe_allow_html=True
+)
