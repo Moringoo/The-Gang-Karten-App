@@ -28,8 +28,6 @@ SHEET_ID = "1MMncv9mKwkRPs9j9QH7jM-onj3N1qJCL_BE2oMXZSQo"
 
 SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyeTXyjgbLxTPfXBQ6GmZ26i4OkugduQdX9akhO4W2BDxWninq8okJVcUnpj_KckLg/exec"
 
-# Sicheres Passwort aus Streamlit Secrets
-
 try:
     ADMIN_PASSWORT = str(
         st.secrets.get("ADMIN_PASSWORT", "")
@@ -48,31 +46,53 @@ DECK_WERTE = {
 }
 
 # ==========================================
-# 3. DESIGN
+# 3. MOBILES DESIGN
 # ==========================================
 
-st.markdown("""
+st.html("""
 <style>
 
 .stApp {
     background: #111113;
-    color: #ffffff;
+    color: #eeeeee;
 }
 
 .block-container {
     max-width: 720px;
-    padding-top: 2rem;
-    padding-bottom: 3rem;
+    padding-top: 3.5rem;
+    padding-bottom: 2rem;
 }
 
 h1, h2, h3 {
     color: #D4AF37 !important;
 }
 
+.hq-header {
+    text-align: center;
+    background: #1D1D20;
+    border: 1px solid #D4AF37;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 10px;
+}
+
+.hq-title {
+    color: #D4AF37;
+    font-size: clamp(20px, 5vw, 28px);
+    font-weight: 900;
+    white-space: nowrap;
+}
+
+.hq-subtitle {
+    color: #aaaaaa;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
 .stButton > button {
     width: 100%;
-    min-height: 48px;
-    border-radius: 12px;
+    min-height: 44px;
+    border-radius: 9px;
     background: #D4AF37;
     color: #111111;
     font-weight: 700;
@@ -85,43 +105,24 @@ h1, h2, h3 {
 }
 
 .stButton > button:disabled {
-    background: #383838;
-    color: #999999;
-}
-
-.hq-header {
-    text-align: center;
-    background: #1D1D20;
-    border: 1px solid #D4AF37;
-    border-radius: 18px;
-    padding: 18px;
-    margin-bottom: 20px;
-}
-
-.hq-title {
-    color: #D4AF37;
-    font-size: 30px;
-    font-weight: 900;
-}
-
-.hq-subtitle {
-    color: #aaaaaa;
-    font-size: 11px;
-    letter-spacing: 3px;
+    background: #333333;
+    color: #888888;
 }
 
 .card-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin: 15px 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+    margin: 6px 0;
 }
 
 .game-card {
-    border-radius: 12px;
+    border-radius: 8px;
     text-align: center;
-    padding: 12px 3px;
+    padding: 5px 2px;
     border: 1px solid #555555;
+    min-width: 0;
 }
 
 .card-zero {
@@ -145,20 +146,26 @@ h1, h2, h3 {
 }
 
 .card-number {
-    font-size: 30px;
+    font-size: 24px;
+    line-height: 28px;
     font-weight: bold;
 }
 
 .card-label {
-    font-size: 11px;
+    font-size: 10px;
+    line-height: 14px;
 }
 
 div[data-testid="stTextInput"] input {
-    font-size: 22px;
+    font-size: 20px;
+}
+
+div[data-testid="stVerticalBlock"] {
+    gap: 0.65rem;
 }
 
 </style>
-""", unsafe_allow_html=True)
+""")
 
 # ==========================================
 # 4. ORIGINAL HILFSFUNKTION
@@ -173,7 +180,7 @@ def safe_int(val):
         return 0
 
 # ==========================================
-# 5. GOOGLE SHEETS LADEN
+# 5. GOOGLE SHEETS
 # ==========================================
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -256,6 +263,7 @@ def parse_numbers(text, language):
 def card_value(value):
 
     try:
+
         if pd.isna(value):
             return "-"
 
@@ -294,24 +302,27 @@ def render_cards(code):
         "-": "card-empty"
     }
 
-    content = '<div class="card-grid">'
+    cards = []
 
     for i, value in enumerate(code, 1):
 
-        content += f"""
-        <div class="game-card {styles[value]}">
-            <div class="card-label">Karte {i}</div>
-            <div class="card-number">{value}</div>
-            <div class="card-label">{labels[value]}</div>
-        </div>
-        """
+        value = value if value in styles else "-"
 
-    content += "</div>"
+        cards.append(
+            f'<div class="game-card {styles[value]}">'
+            f'<div class="card-label">Karte {i}</div>'
+            f'<div class="card-number">{value}</div>'
+            f'<div class="card-label">{labels[value]}</div>'
+            f'</div>'
+        )
 
-    st.markdown(
-        content,
-        unsafe_allow_html=True
+    content = (
+        '<div class="card-grid">'
+        + "".join(cards)
+        + '</div>'
     )
+
+    st.html(content)
 
 # ==========================================
 # 7. SPEICHERFUNKTION
@@ -343,10 +354,7 @@ def save_deck(collection, player, deck, code):
     if result.get("status") != "success":
 
         raise ValueError(
-            result.get(
-                "message",
-                "Speicherfehler"
-            )
+            result.get("message", "Speicherfehler")
         )
 
     if (
@@ -380,30 +388,29 @@ for key, value in defaults.items():
         st.session_state[key] = value
 
 # ==========================================
-# 9. HEADER
+# 9. KOMPAKTER HEADER
 # ==========================================
 
-st.markdown("""
-<div class="hq-header">
-    <div style="font-size:42px;">💀</div>
-    <div class="hq-title">THE GANG HQ</div>
-    <div class="hq-subtitle">
-        STRATEGY • LOYALTY • POWER
+st.html("""
+<div class="hq-header notranslate" translate="no">
+    <div class="hq-title notranslate" translate="no">
+        💀 THE GANG HQ
     </div>
-    <div style="color:#999;margin-top:8px;">
-        VERSION 2.0
+    <div class="hq-subtitle notranslate" translate="no">
+        STRATEGY • LOYALTY • POWER | V2.1
     </div>
 </div>
-""", unsafe_allow_html=True)
+""")
 
 # ==========================================
-# 10. SAMMLUNG AUSWÄHLEN
+# 10. KARTENSAMMLUNG
 # ==========================================
 
 collection_name = st.radio(
     "Kartensammlung",
     ["Hauptsammlung", "Seasonal Event"],
-    horizontal=True
+    horizontal=True,
+    label_visibility="collapsed"
 )
 
 is_main = collection_name == "Hauptsammlung"
@@ -417,12 +424,10 @@ else:
     gid = EVENT_GID
     deck_count = 7
 
-st.caption(
-    f"{deck_count} Decks · "
-    f"{deck_count * 9} Karten pro Spieler"
-)
-
-if st.button("🔄 DATEN FRISCH LADEN"):
+if st.button(
+    "🔄 Daten aktualisieren",
+    use_container_width=True
+):
 
     load_data.clear()
     st.session_state.input_version += 1
@@ -452,7 +457,9 @@ if not namen:
     st.stop()
 
 st.caption(
-    f"👥 {len(namen)} Gangmitglieder"
+    f"👥 {len(namen)} Mitglieder | "
+    f"{deck_count} Decks | "
+    f"{deck_count * 9} Karten"
 )
 
 # ==========================================
@@ -465,7 +472,8 @@ mode = st.radio(
         "🎤 Schnellerfassung",
         "📋 Deck-Übersicht",
         "🤝 Tauschanalyse"
-    ]
+    ],
+    label_visibility="collapsed"
 )
 
 if st.session_state.notice:
@@ -480,7 +488,7 @@ if st.session_state.notice:
 if mode != "🤝 Tauschanalyse":
 
     n_sel = st.selectbox(
-        "👤 Gangmitglied auswählen",
+        "👤 Gangmitglied",
         ["Wählen..."] + namen,
         key=f"player_{collection}"
     )
@@ -497,10 +505,13 @@ if mode != "🤝 Tauschanalyse":
         st.error("Spieler nicht eindeutig gefunden.")
         st.stop()
 
-    language = st.selectbox(
-        "Diktiersprache",
-        list(NUMBER_WORDS.keys())
-    )
+    with st.expander("🌐 Diktiersprache"):
+
+        language = st.selectbox(
+            "Sprache",
+            list(NUMBER_WORDS.keys()),
+            key="dictation_language"
+        )
 
     context = (collection, n_sel)
 
@@ -536,69 +547,44 @@ if mode != "🤝 Tauschanalyse":
 
 if mode == "🎤 Schnellerfassung":
 
-    st.subheader(n_sel)
-
-    deck = st.session_state.deck
-
-    left, middle, right = st.columns(
-        [1, 3, 1]
+    deck = st.selectbox(
+        "Deck auswählen",
+        list(range(1, deck_count + 1)),
+        index=st.session_state.deck - 1,
+        format_func=lambda d: f"DECK {d} / {deck_count}",
+        key=(
+            f"deck_select_{collection}_{n_sel}_"
+            f"{st.session_state.input_version}"
+        )
     )
 
-    with left:
+    st.session_state.deck = deck
 
-        if st.button(
-            "◀",
-            disabled=deck <= 1
-        ):
+    old_code = current_code(deck)
 
-            st.session_state.deck -= 1
-            st.session_state.input_version += 1
-            st.rerun()
-
-    with middle:
-
-        st.markdown(
-            f"<h2 style='text-align:center;'>"
-            f"DECK {deck} / {deck_count}</h2>",
-            unsafe_allow_html=True
-        )
-
-    with right:
-
-        if st.button(
-            "▶",
-            disabled=deck >= deck_count
-        ):
-
-            st.session_state.deck += 1
-            st.session_state.input_version += 1
-            st.rerun()
+    owned_old = sum(c in "12" for c in old_code)
 
     if is_main:
 
         st.caption(
+            f"{owned_old}/9 vorhanden | "
             f"💰 {DECK_WERTE.get(deck, 0)} Kugeln"
         )
 
-    old_code = current_code(deck)
+    else:
 
-    st.caption(
-        f"Bisheriger Bestand: {old_code}"
-    )
-
-    st.info(
-        "Tippe auf das Eingabefeld und dann auf "
-        "das Mikrofon deiner Handytastatur. "
-        "Diktiere neun Zahlen."
-    )
+        st.caption(
+            f"{owned_old}/9 vorhanden | 💎 Diamant"
+        )
 
     spoken = st.text_input(
-        "🎤 Kartencode diktieren",
-        placeholder="2 0 1, 2 0 1, 2 0 1",
+        "🎤 Neun Zahlen diktieren oder eingeben",
+        placeholder="201201201",
         key=(
             f"voice_{collection}_{n_sel}_{deck}_"
             f"{st.session_state.input_version}"
-        )
+        ),
+        help="Mikrofon der Handytastatur verwenden."
     )
 
     code = parse_numbers(
@@ -610,18 +596,13 @@ if mode == "🎤 Schnellerfassung":
 
         render_cards(code)
 
-        st.success(
-            f"Gültiger Code: {code}"
-        )
-
         owned = sum(
             c in "12" for c in code
         )
 
-        st.progress(owned / 9)
-
         st.caption(
-            f"{owned}/9 vorhanden · "
+            f"✅ {code} | "
+            f"{owned}/9 vorhanden | "
             f"{code.count('2')} tauschbar"
         )
 
@@ -632,12 +613,19 @@ if mode == "🎤 Schnellerfassung":
         if spoken:
 
             st.warning(
-                "Genau neun Zahlen aus 0, 1 und 2 erforderlich."
+                "Bitte genau 9 Zahlen aus 0, 1 und 2 eingeben."
+            )
+
+        else:
+
+            st.caption(
+                f"Bisheriger Bestand: {old_code}"
             )
 
     if st.button(
         "✓ ÜBERNEHMEN & WEITER",
-        disabled=code is None
+        disabled=code is None,
+        use_container_width=True
     ):
 
         drafts[deck] = code
@@ -648,17 +636,16 @@ if mode == "🎤 Schnellerfassung":
 
         if deck < deck_count:
 
-            st.session_state.deck += 1
+            st.session_state.deck = deck + 1
 
         else:
 
             st.session_state.notice = (
                 "Letztes Deck erreicht. "
-                "Bitte Eingaben kontrollieren."
+                "Bitte Eingaben kontrollieren und speichern."
             )
 
         st.session_state.input_version += 1
-
         st.rerun()
 
     st.progress(
@@ -666,8 +653,7 @@ if mode == "🎤 Schnellerfassung":
     )
 
     st.caption(
-        f"{len(drafts)} von {deck_count} "
-        "Decks zur Speicherung vorgemerkt."
+        f"{len(drafts)}/{deck_count} Decks vorgemerkt"
     )
 
 # ==========================================
@@ -739,23 +725,21 @@ elif mode == "📋 Deck-Übersicht":
     )
 
 # ==========================================
-# 15. ALLE ÄNDERUNGEN SPEICHERN
+# 15. SPEICHERN
 # ==========================================
 
 if mode != "🤝 Tauschanalyse":
 
     st.divider()
 
-    st.subheader("💾 Speichern")
-
     st.caption(
-        f"{collection_name} · {n_sel}"
+        f"💾 {n_sel} | {collection_name}"
     )
 
     if drafts:
 
         with st.expander(
-            "Vorgemerkte Eingaben"
+            f"Vorgemerkte Decks prüfen ({len(drafts)})"
         ):
 
             for deck, code in sorted(drafts.items()):
@@ -764,21 +748,22 @@ if mode != "🤝 Tauschanalyse":
                     f"Deck {deck}: {code}"
                 )
 
-    st.caption(
-        f"{len(drafts)} Decks vorgemerkt."
-    )
-
-    confirm_save = st.checkbox(
-        "Eingaben kontrolliert",
-        key=(
-            f"confirm_{collection}_{n_sel}_"
-            f"{st.session_state.input_version}"
+        confirm_save = st.checkbox(
+            "Eingaben kontrolliert",
+            key=(
+                f"confirm_{collection}_{n_sel}_"
+                f"{st.session_state.input_version}"
+            )
         )
-    )
+
+    else:
+
+        confirm_save = False
 
     if st.button(
-        "🚀 ALLE ÄNDERUNGEN SPEICHERN",
-        disabled=not drafts or not confirm_save
+        "💾 ALLE ÄNDERUNGEN SPEICHERN",
+        disabled=not drafts or not confirm_save,
+        use_container_width=True
     ):
 
         pending = list(
@@ -885,7 +870,7 @@ if mode != "🤝 Tauschanalyse":
             st.rerun()
 
 # ==========================================
-# 16. SICHERER ADMIN BEREICH
+# 16. ADMIN BEREICH
 # ==========================================
 
 if mode == "🤝 Tauschanalyse":
@@ -904,7 +889,7 @@ if mode == "🤝 Tauschanalyse":
     if not st.session_state.admin:
 
         pwd = st.text_input(
-            "Admin-Passwort für Tauschanalyse",
+            "Admin-Passwort",
             type="password"
         )
 
@@ -952,9 +937,10 @@ if mode == "🤝 Tauschanalyse":
     if is_main:
 
         st.markdown(
-            "### 🎯 PRIORISIERTE TAUSCHLISTE "
-            "(Fortschritt vor Kugeln)"
+            "### 🎯 PRIORISIERTE TAUSCHLISTE"
         )
+
+        st.caption("Fortschritt vor Kugeln")
 
     else:
 
@@ -1000,22 +986,13 @@ if mode == "🤝 Tauschanalyse":
                     if is_main else 0
                 )
 
-                # ORIGINAL PRIORITÄTEN
-
                 if besitz == 8:
-
                     f_bonus = 10000000
-
                 elif besitz == 7:
-
                     f_bonus = 1000000
-
                 elif besitz == 6:
-
                     f_bonus = 100000
-
                 else:
-
                     f_bonus = besitz * 1000
 
                 score = (
@@ -1069,7 +1046,7 @@ if mode == "🤝 Tauschanalyse":
 
     # ======================================
     # ORIGINAL TAUSCHALGORITHMUS
-    # WORTGETREU ÜBERNOMMEN
+    # UNVERÄNDERT
     # ======================================
 
     def process_trades(filter_dia):
@@ -1091,7 +1068,7 @@ if mode == "🤝 Tauschanalyse":
         return results
 
     # ======================================
-    # 18. TAUSCHLISTEN MIT KOPIERFUNKTION
+    # 18. TAUSCHLISTEN & KOPIERFUNKTION
     # ======================================
 
     def show_trade_list(is_dia):
@@ -1132,41 +1109,33 @@ if mode == "🤝 Tauschanalyse":
             if b['f'] >= 8:
 
                 prefix = "🔥 PRIO 1 (8/9):"
-
                 formatted = (
                     f"🔥 **PRIO 1 (8/9):** {details}"
                 )
-
                 level = "success"
 
             elif b['f'] == 7:
 
                 prefix = "⭐ PRIO 2 (7/9):"
-
                 formatted = (
                     f"⭐ **PRIO 2 (7/9):** {details}"
                 )
-
                 level = "info"
 
             elif b['f'] == 6:
 
                 prefix = "📈 PRIO 3 (6/9):"
-
                 formatted = (
                     f"📈 **PRIO 3 (6/9):** {details}"
                 )
-
                 level = "warning"
 
             else:
 
                 prefix = "🤝 Tausch:"
-
                 formatted = (
                     f"🤝 **Tausch:** {details}"
                 )
-
                 level = "normal"
 
             copy_lines.append(
@@ -1202,13 +1171,12 @@ if mode == "🤝 Tauschanalyse":
         )
 
         with st.expander(
-            "📋 KOMPLETTE TAUSCHLISTE KOPIEREN",
-            expanded=True
+            "📋 KOMPLETTE LISTE KOPIEREN",
+            expanded=False
         ):
 
             st.caption(
-                "Tippe auf das Kopiersymbol "
-                "oben rechts im Textfeld."
+                "Kopiersymbol oben rechts verwenden."
             )
 
             st.code(
@@ -1219,19 +1187,15 @@ if mode == "🤝 Tauschanalyse":
         for level, formatted in display_lines:
 
             if level == "success":
-
                 st.success(formatted)
 
             elif level == "info":
-
                 st.info(formatted)
 
             elif level == "warning":
-
                 st.warning(formatted)
 
             else:
-
                 st.write(formatted)
 
     # ======================================
@@ -1262,11 +1226,10 @@ if mode == "🤝 Tauschanalyse":
 # 20. FOOTER
 # ==========================================
 
-st.divider()
-
-st.markdown("""
-<div style="text-align:center;color:#999;">
-    💀 THE GANG HQ 2.0<br>
-    Unofficial Gang Management Tool
+st.html("""
+<div class="notranslate" translate="no"
+style="text-align:center;color:#888;
+font-size:11px;padding:12px 0;">
+    💀 THE GANG HQ 2.1
 </div>
-""", unsafe_allow_html=True)
+""")
