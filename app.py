@@ -12,9 +12,9 @@ SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyeTXyjgbLxTPfXBQ6GmZ26i4O
 ADMIN_PASSWORT = "gang2026" 
 
 DECK_WERTE = {
-    1: 500, 2: 550, 3: 750, 4: 1000, 5: 1600, 
+    1: 500, 2: 550, 3: 750, 4: 1000, 5: 1500, 
     6: 2500, 7: 3000, 8: 4000, 9: 4500, 10: 6000, 
-    11: 6500, 12: 10000, 13: 1500, 14: 4000, 15: 6100
+    11: 6500, 12: 10000, 13: 1500, 14: 4000, 15: 6000
 }
 
 def safe_int(val):
