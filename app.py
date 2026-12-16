@@ -127,6 +127,22 @@ st.markdown("""
 h1, h2, h3 {
     color: #d4af37 !important;
 }
+[class*="st-key-cardedit_"] .stButton > button {
+    min-height: 38px;
+    padding: 2px;
+    font-size: 20px;
+}
+@media (max-width: 640px) {
+    [class*="st-key-cardedit_"] [data-testid="stHorizontalBlock"] {
+        flex-wrap: nowrap !important;
+        gap: 5px !important;
+    }
+    [class*="st-key-cardedit_"] [data-testid="stColumn"] {
+        min-width: 0 !important;
+        flex: 1 1 0 !important;
+        width: 0 !important;
+    }
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -134,7 +150,7 @@ st.markdown(
     '<div class="hq-header" translate="no">'
     '<div class="hq-title">💀 THE GANG HQ</div>'
     '<div class="hq-subtitle">'
-    'STRATEGY • LOYALTY • POWER | V2.3'
+    'STRATEGY • LOYALTY • POWER | V2.4'
     '</div></div>',
     unsafe_allow_html=True
 )
@@ -199,34 +215,36 @@ def get_deck_code(row, deck):
     )
 
 
+def card_html(i, char):
+    if char == "0":
+        css = "card-zero"
+        label = "Fehlt"
+    elif char == "1":
+        css = "card-one"
+        label = "Vorhanden"
+    elif char == "2":
+        css = "card-two"
+        label = "Tauschbar"
+    else:
+        css = "card-unknown"
+        label = "Nicht erkannt"
+        char = "?"
+
+    return (
+        f'<div class="game-card {css}">'
+        f'<div class="card-label">Karte {i+1}</div>'
+        f'<div class="card-number">{char}</div>'
+        f'<div class="card-label">{label}</div>'
+        '</div>'
+    )
+
+
 def show_cards(code):
     cards = []
 
     for i in range(9):
-
         char = code[i] if i < len(code) else "?"
-
-        if char == "0":
-            css = "card-zero"
-            label = "Fehlt"
-        elif char == "1":
-            css = "card-one"
-            label = "Vorhanden"
-        elif char == "2":
-            css = "card-two"
-            label = "Tauschbar"
-        else:
-            css = "card-unknown"
-            label = "Nicht erkannt"
-            char = "?"
-
-        cards.append(
-            f'<div class="game-card {css}">'
-            f'<div class="card-label">Karte {i+1}</div>'
-            f'<div class="card-number">{char}</div>'
-            f'<div class="card-label">{label}</div>'
-            '</div>'
-        )
+        cards.append(card_html(i, char))
 
     html = (
         '<div class="card-grid">'
@@ -235,6 +253,64 @@ def show_cards(code):
     )
 
     st.markdown(html, unsafe_allow_html=True)
+
+
+# ==================================================
+# NEU: KARTEN MIT PLUS UND MINUS
+# ==================================================
+
+def show_editable_cards(
+    code,
+    editor_key,
+    input_key,
+    change_callback
+):
+
+    with st.container(key=f"cardedit_{editor_key}"):
+
+        for row_number in range(3):
+
+            cols = st.columns(3, gap="small")
+
+            for col_number in range(3):
+
+                i = row_number * 3 + col_number
+                value = int(code[i])
+
+                with cols[col_number]:
+
+                    st.markdown(
+                        card_html(i, str(value)),
+                        unsafe_allow_html=True
+                    )
+
+                    minus, plus = st.columns(
+                        2, gap="small"
+                    )
+
+                    with minus:
+
+                        st.button(
+                            "−",
+                            key=f"minus_{editor_key}_{i}",
+                            disabled=value == 0,
+                            use_container_width=True,
+                            on_click=change_callback,
+                            args=(i, -1),
+                            help=f"Karte {i+1} reduzieren"
+                        )
+
+                    with plus:
+
+                        st.button(
+                            "+",
+                            key=f"plus_{editor_key}_{i}",
+                            disabled=value == 2,
+                            use_container_width=True,
+                            on_click=change_callback,
+                            args=(i, 1),
+                            help=f"Karte {i+1} erhöhen"
+                        )
 
 
 def show_validation(code):
@@ -363,6 +439,9 @@ if "notices" not in st.session_state:
 
 if "deck_positions" not in st.session_state:
     st.session_state.deck_positions = {}
+
+if "manual_edits" not in st.session_state:
+    st.session_state.manual_edits = {}
 
 
 def save_changes(player, player_key, row):
@@ -516,6 +595,52 @@ if bereich in [
         )
 
         input_key = f"input_{version_key}_{version}"
+        editor_key = f"{version_key}_{version}"
+
+        # ------------------------------------------
+        # NEU: EINZELNE KARTEN BEARBEITEN
+        # ------------------------------------------
+
+        def change_card(index, delta):
+
+            raw_value = st.session_state.get(
+                input_key, ""
+            )
+
+            spoken_code = normalize_input(raw_value)
+
+            if valid_code(spoken_code):
+                base = spoken_code
+            else:
+                base = st.session_state.manual_edits.get(
+                    editor_key,
+                    current_code
+                )
+
+            values = list(map(int, base))
+
+            values[index] = max(
+                0,
+                min(2, values[index] + delta)
+            )
+
+            new_code = "".join(map(str, values))
+
+            st.session_state.manual_edits[
+                editor_key
+            ] = new_code
+
+            st.session_state[input_key] = new_code
+
+
+        def reset_manual():
+
+            st.session_state.manual_edits.pop(
+                editor_key, None
+            )
+
+            st.session_state[input_key] = ""
+
 
         def advance_deck(new_code=None):
 
@@ -527,6 +652,10 @@ if bereich in [
                     drafts[d] = new_code
 
             checked.add(d)
+
+            st.session_state.manual_edits.pop(
+                editor_key, None
+            )
 
             st.session_state.input_versions[version_key] = (
                 version + 1
@@ -556,12 +685,23 @@ if bereich in [
                     player_key
                 ] = message
 
+
         def accept_input():
-            raw = st.session_state.get(input_key, "")
-            code = normalize_input(raw)
+
+            raw_value = st.session_state.get(
+                input_key, ""
+            )
+
+            code = normalize_input(raw_value)
+
+            if not raw_value:
+                code = st.session_state.manual_edits.get(
+                    editor_key, ""
+                )
 
             if valid_code(code):
                 advance_deck(code)
+
 
         besitz = sum(
             1 for v in current_code if v != "0"
@@ -576,37 +716,99 @@ if bereich in [
 
         st.caption(status)
 
+        if input_key not in st.session_state:
+            st.session_state[input_key] = (
+                st.session_state.manual_edits.get(
+                    editor_key, ""
+                )
+            )
+
         raw = st.text_input(
             "🎤 Neun Zahlen diktieren oder eingeben",
-            value="",
             placeholder="201 201 201",
             key=input_key,
             help=(
                 "Leerzeichen und Trennzeichen werden "
                 "automatisch entfernt. "
-                "Eingabe mit der Tastatur bestätigen."
+                "Alternativ einzelne Karten mit "
+                "Plus und Minus bearbeiten."
             )
         )
 
         code = normalize_input(raw)
 
-        # SOFORTIGE SICHTBARE KONTROLLE
-        # NACH ÜBERMITTLUNG DER TASTATUREINGABE
+        manual_code = st.session_state.manual_edits.get(
+            editor_key, ""
+        )
+
+        if not raw and valid_code(manual_code):
+            code = manual_code
 
         show_validation(code)
 
-        if raw:
+        # ------------------------------------------
+        # NEU: BEARBEITBARE KARTENANSICHT
+        # ------------------------------------------
+
+        if raw and not valid_code(code):
+
             show_cards(code)
+
+            st.caption(
+                "Bitte die Spracheingabe korrigieren "
+                "oder zurücksetzen."
+            )
+
         else:
-            show_cards(current_code)
+
+            display_code = (
+                code if valid_code(code)
+                else current_code
+            )
+
+            show_editable_cards(
+                display_code,
+                editor_key,
+                input_key,
+                change_card
+            )
 
         st.caption(
             f"Bisheriger Bestand: {old_code}"
         )
 
+        if valid_code(code):
+
+            changed_cards = sum(
+                1 for a, b in zip(old_code, code)
+                if a != b
+            )
+
+            st.caption(
+                f"Neuer Bestand: {code}"
+            )
+
+            if changed_cards:
+                st.success(
+                    f"✏️ {changed_cards} Karten geändert"
+                )
+            else:
+                st.caption(
+                    "Keine Bestandsänderung."
+                )
+
         if d in drafts:
             st.caption(
                 f"Vorgemerkter Bestand: {drafts[d]}"
+            )
+
+        if raw or manual_code:
+
+            st.button(
+                "↩ Eingabe zurücksetzen",
+                key=f"reset_input_{editor_key}",
+                use_container_width=True,
+                on_click=reset_manual
             )
 
         st.button(
@@ -748,6 +950,22 @@ if bereich in [
             st.session_state[
                 f"deck_{player_key}"
             ] = 1
+
+            for deck in range(1, deck_count + 1):
+
+                vk = f"{player_key}_{deck}"
+
+                ver = st.session_state.input_versions.get(
+                    vk, 0
+                )
+
+                st.session_state.manual_edits.pop(
+                    f"{vk}_{ver}", None
+                )
+
+                st.session_state.input_versions[vk] = (
+                    ver + 1
+                )
 
         st.button(
             "Kontrollrunde zurücksetzen",
@@ -1077,7 +1295,7 @@ st.divider()
 st.markdown(
     '<div translate="no" '
     'style="text-align:center;color:#888;font-size:12px;">'
-    '💀 THE GANG HQ 2.3<br>'
+    '💀 THE GANG HQ 2.4<br>'
     'Unofficial Gang Management Tool'
     '</div>',
     unsafe_allow_html=True
